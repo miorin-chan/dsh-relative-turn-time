@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Hora relativa de las respuestas",
+    "description": "Muestra cuánto hace que terminó cada respuesta, por ejemplo «hace 5 minutos». Al pasar el cursor aparece la hora real."
+  }
+}

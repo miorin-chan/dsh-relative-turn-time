@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Relative reply times",
+    "description": "Shows how long ago each reply finished, such as “5 minutes ago”. Point at it to see the actual time.",
+    "detail": "docs/DETAIL.md"
+  }
+}

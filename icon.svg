@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none">
+  <defs>
+    <linearGradient id="dsh-relative-turn-time-icon" x1="26" y1="7" x2="11" y2="30" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#7AC2FF"/>
+      <stop offset="1" stop-color="#4A65E8"/>
+    </linearGradient>
+  </defs>
+  <g stroke="url(#dsh-relative-turn-time-icon)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M8.6 13.4A10.5 10.5 0 1 1 7.5 18.6"/>
+    <path d="M7.6 7.9 8.4 13.6 14 12.8"/>
+    <path d="M18 12.6V18.2L21.8 20.6"/>
+  </g>
+</svg>

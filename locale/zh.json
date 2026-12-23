@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "相对完成时间",
+    "description": "回复末尾的完成时间显示为「5分钟前」这样的相对时间，鼠标移上去再显示实际时间。",
+    "detail": "docs/DETAIL.zh.md"
+  }
+}

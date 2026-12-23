@@ -1,0 +1,4 @@
+# Activates the bundle: the Host half saves the display preference, and the Client half redraws the reply time.
+- insert:
+    - id: dsh-relative-turn-time
+      name: '@miorin/dsh-relative-turn-time'
