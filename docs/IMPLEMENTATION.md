@@ -33,10 +33,19 @@ DSH 没有为回复末尾的完成时间提供插槽，公开接口只能给出�
 - 操作行最后一个 `span` 的最后一个 `span` 是时间，文字以 24 小时制 `HH:mm` 结尾。
 
 结构对不上时插件保留原生时间，并在控制台提示一次。
+用户很难注意到这种回退，所以由夹具在开发检查中提前报错。
+
+[客户端测试](../test/client.test.mts)用 `esbuild` 载入 `@deepseek-ai/dsh-client-ui-chat` 源码中的 `TurnTailNodeView`
+与文案表，让插件在 DSH 自己渲染的回合末尾里找时间，覆盖八种语言、当天与更早的日期，以及有无用量标签。
+找不到时测试失败，并打印当时的 DOM。
+基础组件（提示气泡、图标等）用替身；DSH 用到新的基础组件时测试同样失败，需要补一个保持元素结构的替身。
+类型包版本由 `sync-types --check` 钉到运行中的 DSH，因此升级后不重钉就无法通过检查，重钉后夹具测的就是新版组件。
+夹具不加载样式，悬停和遮盖效果仍由下面的截图脚本在真实浏览器中核对。
 
 ## 升级 DSH 后复查
 
-1. 运行 `npm run check`。
+1. 运行 `node scripts/sync-types.mjs`，按它打印的命令重钉版本，再运行 `npm run check`。
+   提示 “DSH changed the reply row” 时，按打印的 DOM 更新 `src/client/clock.tsx` 中的 `nativeClock`。
 2. 在工作区根目录运行 `node tools/dsh-shots.mts dsh-relative-turn-time`。
    脚本在一次性 DSH Web 中发一条消息，核对相对时间和真实鼠标悬停的切换，再拍下截图。
    加 `--write` 更新预览图。
@@ -51,3 +60,6 @@ DSH 没有为回复末尾的完成时间提供插槽，公开接口只能给出�
 同日在一次性环境中与 Atlas Profile 及 `dsh-message-translate`、`dsh-session-rewind`、`dsh-session-caesura`、
 `dsh-session-distill`、`dsh-next-actions` 同时启用：相对时间与悬停切换正常；插件列在「会话整理」分组中，
 从那里关闭后原生时间恢复，再开启后相对时间恢复，控制台无错误。
+
+同日用内存中改动的 DSH 源码验证夹具：两个 `data-` 属性改名、时间外多包一层、时间后多一个标签、时间移到最前、
+改成 12 小时制，六种改动均使测试失败，未改动时通过。
