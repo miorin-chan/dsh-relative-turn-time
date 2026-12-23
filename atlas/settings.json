@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "owner": "@miorin/dsh-relative-turn-time",
+  "items": [
+    {
+      "id": "enabled",
+      "control": "switch",
+      "group": "@miorin/dsh-atlas-profile#sessions",
+      "surface": ["chat"],
+      "landmark": {
+        "text": {
+          "de": "Die Zeit am Ende jeder fertigen Antwort im Chat.",
+          "en": "The time at the end of each finished reply in the chat.",
+          "es": "La hora al final de cada respuesta terminada en el chat.",
+          "fr": "L’heure à la fin de chaque réponse terminée dans la discussion.",
+          "ja": "チャットで完了した各返信の末尾に出る時刻です。",
+          "pt": "O horário no fim de cada resposta concluída na conversa.",
+          "ru": "Время в конце каждого завершённого ответа в чате.",
+          "zh": "会话中每条已完成回复末尾的时间。"
+        }
+      },
+      "title": {
+        "de": "Relative Antwortzeiten",
+        "en": "Relative reply times",
+        "es": "Hora relativa de las respuestas",
+        "fr": "Heure relative des réponses",
+        "ja": "返信時刻の相対表示",
+        "pt": "Horário relativo das respostas",
+        "ru": "Относительное время ответов",
+        "zh": "相对完成时间"
+      },
+      "options": [
+        {
+          "id": "on",
+          "label": {
+            "de": "Ein",
+            "en": "On",
+            "es": "Activado",
+            "fr": "Activé",
+            "ja": "オン",
+            "pt": "Ativado",
+            "ru": "Вкл.",
+            "zh": "开启"
+          },
+          "target": { "enabled": true }
+        },
+        {
+          "id": "off",
+          "label": {
+            "de": "Aus",
+            "en": "Off",
+            "es": "Desactivado",
+            "fr": "Désactivé",
+            "ja": "オフ",
+            "pt": "Desativado",
+            "ru": "Выкл.",
+            "zh": "关闭"
+          },
+          "target": { "enabled": false }
+        }
+      ]
+    }
+  ]
+}

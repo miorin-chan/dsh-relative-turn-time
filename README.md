@@ -19,5 +19,6 @@ In **Plugins** > **Add plugin**, choose this directory or use `install_bundle` f
 
 The times next to your own messages and in the sidebar stay as DSH shows them.
 Disable the plugin in **Plugins** to restore the native time.
+With Atlas Profile installed, the same switch also appears under **Sessions** on its page in **Settings**.
 
 [Project documentation](docs/README.md)
