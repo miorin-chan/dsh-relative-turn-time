@@ -171,8 +171,8 @@ test('DSH still draws the reply clock where the plugin looks for it', t => {
   const app = activate(t)
   const times = [
     [now - 5 * MINUTE, /^14:25$/],
-    [new Date(2026, 11, 21, 9, 5).getTime(), /^12\D+21\D* 09:05$/],
-    [new Date(2025, 0, 2, 23, 59).getTime(), /^2025\D+1\D+2\D* 23:59$/],
+    [new Date(2026, 11, 21, 9, 5).getTime(), /^(?:12\D+21|21\D+12)\D* 09:05$/],
+    [new Date(2025, 0, 2, 23, 59).getTime(), /^(?:2025\D+1\D+2|2\D+1\D+2025|1\D+2\D+2025)\D* 23:59$/],
   ]
   for (const language of Object.keys(app.labels())) {
     for (const [time, native] of times) {

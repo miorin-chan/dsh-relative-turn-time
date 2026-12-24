@@ -5,7 +5,7 @@
  * and places a hidden anchor inside the same Turn tail; from there this module finds the native clock and sets one
  * attribute on it. CSS draws the attribute over the native text, which stays in place for pointing at it.
  *
- * Internal shape, read from @deepseek-ai/dsh-client-ui-chat 0.3.0-rc.4 (TurnTailNodeView.tsx, MessageIconActions.tsx):
+ * Internal shape, read from @deepseek-ai/dsh-client-ui-chat 0.4.0-alpha.1 (TurnTailNodeView.tsx, MessageIconActions.tsx):
  * `[data-turn-tail] > [data-clock="end"] > span:last-child > span:last-child`. When it does not match, the native
  * clock stays as shipped and the console gets one warning.
  */
