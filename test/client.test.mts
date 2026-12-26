@@ -1,20 +1,19 @@
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
-import { mock, test } from 'node:test'
+import { after, mock, test } from 'node:test'
 import { build } from 'esbuild'
-import { JSDOM } from 'jsdom'
+import {
+  assertEightLocaleParity,
+  createObservableSource,
+  createTestConfigForm,
+  createTestContext,
+  installDomEnvironment,
+  loadClientBundle,
+} from '@miorin/dsh-plugin-test-kit'
 
-const dom = new JSDOM('<!doctype html><html><head></head><body></body></html>')
-let registration
-dom.window.__ModuleLoader__ = { load(entry) { registration = entry } }
-Object.assign(globalThis, { window: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true })
+const dom = installDomEnvironment({ fromUrl: import.meta.url })
+after(() => { dom.restore() })
 
-const React = await import('react')
-const runtime = await import('react/jsx-runtime')
-const { createRoot } = await import('react-dom/client')
-await import('../client.js')
-
-const h = React.createElement
 const ID = 'dsh-relative-turn-time'
 const PACKAGE = `@miorin/${ID}`
 const TAIL = 'conversation.chat.turnTail'
@@ -24,18 +23,8 @@ const ACTUAL = 'data-dsh-relative-turn-time-actual'
 const now = new Date(2026, 11, 23, 14, 30).getTime()
 const MINUTE = 60_000
 
-assert.equal(registration.id, PACKAGE)
-const plugin = registration.factory(name => {
-  if (name === 'react') return React
-  if (name === 'react/jsx-runtime') return runtime
-  if (name === '@deepseek-ai/dsh-client-ui-primitives') {
-    return {
-      Switch: ({ label, checked, onChange, disabled }) =>
-        h('button', { role: 'switch', 'aria-label': label, 'aria-checked': checked, disabled, onClick: () => onChange(!checked) }),
-    }
-  }
-  throw new Error(`Unexpected module request: ${name}`)
-})
+const bundle = loadClientBundle(new URL('../client.js', import.meta.url), { expectedId: PACKAGE })
+const h = bundle.react.createElement
 
 /**
  * The host fixture: DSH's own Turn tail and labels, so that a changed reply row fails here instead of silently leaving
@@ -56,110 +45,97 @@ async function loadHost() {
   const require = createRequire(import.meta.url)
   // A tooltip adds no element around its button, and the icons sit inside the buttons, so stand-ins keep the row's shape.
   const standIns = {
-    Tooltip: ({ children }) => children, useClipboardCopy: () => ({ copied: false, onCopy() {} }), useDismissOnOutsidePointer() {},
+    Tooltip: ({ children }: { children: unknown }) => children,
+    useClipboardCopy: () => ({ copied: false, onCopy() {} }),
+    useDismissOnOutsidePointer() {},
   }
   const primitives = new Proxy(standIns, {
     get(known, name) {
-      if (name in known) return known[name]
+      if (name in known) return known[name as keyof typeof known]
       assert.match(String(name), /^Icon/, `DSH's reply row now uses ${String(name)}; add a stand-in that keeps its elements`)
       return () => null
     },
   })
-  const module = { exports: {} }
-  new Function('module', 'exports', 'require', outputFiles.find(({ path }) => path.endsWith('.js')).text)(
-    module, module.exports, name => name === '@deepseek-ai/dsh-client-ui-primitives/client' ? primitives : require(name))
+  const module = { exports: {} as any }
+  new Function('module', 'exports', 'require', outputFiles.find(({ path }) => path.endsWith('.js'))!.text)(
+    module, module.exports, (name: string) => name === '@deepseek-ai/dsh-client-ui-primitives/client' ? primitives : require(name))
   return module.exports
 }
 const host = await loadHost()
 
-function source(initial) {
-  const listeners = new Set()
-  let value = initial
-  return {
-    listeners,
-    subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener) },
-    getSnapshot: () => value,
-    publish(next) { value = next; for (const listener of [...listeners]) listener() },
-  }
+interface RelativeTimePreferences {
+  readonly relative: boolean
 }
 
 /** A host with the services the plugin injects, rendering its slots the way DSH binds them. */
-function activate(t, { form: initial = { status: 'ready', writable: true, value: { relative: true } }, reject = false } = {}) {
+function activate(t: test.TestContext, {
+  form: initial = { status: 'ready' as const, writable: true, value: { relative: true } as RelativeTimePreferences },
+  reject = false,
+}: {
+  form?: { status: 'loading' | 'ready' | 'unavailable'; writable: boolean; value: RelativeTimePreferences | undefined }
+  reject?: boolean
+} = {}) {
   mock.timers.enable({ apis: ['setTimeout', 'Date'], now })
-  const effects = []
-  const entries = new Map()
-  const roots = []
-  const writes = []
-  let labels
-  const form = source(initial)
-  form.set = async (field, value) => {
-    writes.push([field, value])
-    if (reject) return false
-    form.publish({ ...form.getSnapshot(), value: { [field]: value } })
-    return true
-  }
-  plugin.apply({
-    effect(install) { effects.push(install()) },
-    configForms: { get(key) { assert.equal(key, ID); return form } },
-    locale: { register(ns, table) { assert.equal(ns, ID); labels = table; return () => { labels = undefined } } },
-    slots: {
-      inject(_name, mount) { effects.push(mount()) },
-      register(options, component) {
-        entries.set(options.name, { options, component })
-        return () => entries.delete(options.name)
-      },
-    },
+  const form = createTestConfigForm<RelativeTimePreferences>(initial.value, {
+    status: initial.status,
+    writable: initial.writable,
+    rejectWrites: reject,
   })
-  const t9n = language => key => labels[language][key]
+  const ctx = createTestContext({ fiberId: ID })
+  ctx.configForms.register(ID, form)
+  bundle.plugin.apply(ctx)
+
+  const roots = bundle.createRootManager()
+  const t9n = (language: string) => (key: string) => ctx.locale.getNamespace(ID)?.[language]?.[key] ?? key
   const zh = t9n('zh')
-  const bind = name => {
-    const { hooks, ...rest } = entries.get(name).options.inject()
-    return {
-      ...rest,
-      usePreferences: select => select(React.useSyncExternalStore(hooks.preferences.subscribe, hooks.preferences.getSnapshot)),
-    }
-  }
-  const bound = new Map([TAIL, SETTINGS].map(name => [name, bind(name)]))
-  const mount = element => {
-    const container = document.body.appendChild(document.createElement('div'))
-    const root = createRoot(container)
-    React.act(() => root.render(element))
-    roots.push(() => { React.act(() => root.unmount()); container.remove() })
-    return { container, root }
-  }
+
   let disposed = false
   const dispose = () => {
     if (disposed) return
     disposed = true
-    for (const unmount of roots.splice(0)) unmount()
-    for (const effect of effects.reverse()) effect()
+    roots.unmountAll()
+    ctx.disposeSync()
+    ctx.assertClean([form])
   }
-  t.after(() => { dispose(); mock.timers.reset() })
+  t.after(() => { try { dispose() } finally { mock.timers.reset() } })
+
   return {
-    form, writes, entries, dispose, labels: () => labels,
+    form,
+    writes: form.setCalls,
+    slots: ctx.slots,
+    dispose,
+    labels: () => ctx.locale.getNamespace(ID),
     /** One finished Turn, drawn by DSH's own component unless `layout` replaces it. */
-    tail({ time = now - 5 * MINUTE, language = 'zh', usage = true, layout = host.TurnTailNodeView } = {}) {
+    tail({ time = now - 5 * MINUTE, language = 'zh', usage = true, layout = host.TurnTailNodeView }: {
+      time?: number | null
+      language?: string
+      usage?: boolean
+      layout?: any
+    } = {}) {
       const closing = time === null ? null : { time, blocks: [], finalNode: { seq: 1, messageId: 'm1' } }
       const tokenUsage = { uncachedInputTokens: 9, outputTokens: 6, totalTokens: 15 }
-      const data = source({ turn: 1, seq: 1, closing, branchUnavailable: false, tokenUsage })
-      const turn = { data: { source: key => { assert.equal(key, 'turn-tail'); return data } } }
-      const { component } = entries.get(TAIL)
-      const view = mount(h(layout, {
+      const data = createObservableSource({ turn: 1, seq: 1, closing, branchUnavailable: false, tokenUsage })
+      const turn = { data: { source: (key: string) => { assert.equal(key, 'turn-tail'); return data } } }
+      const tailEntry = ctx.slots.require(TAIL)
+      const view = roots.mount(h(layout, {
         node: { kind: 'turn-tail', data: data.getSnapshot(), location: { kind: 'turn', turn } },
         openFile() {}, forkAt() {},
         // Shared words such as “copy” live in another DSH table; their keys are enough here.
-        t: (key, params = {}) => (host.labels[language][key] ?? key).replace(/\{(\w+)\}/g, (_, name) => params[name]),
+        t: (key: string, params: Record<string, string> = {}) =>
+          (host.labels[language][key] ?? key).replace(/\{(\w+)\}/g, (_, name: string) => params[name]),
         useAccess: () => true,
-        useChat: select => select({ locations: { getTurn: () => [] }, nodes: new Map(), timeline: { turnOrder: [1] } }),
-        usePerformanceUsage: select => select(usage ? 'detailed' : 'compact'),
-        renderSlot: (name, owner) => name === TAIL
-          ? h(component, { ...bound.get(TAIL), ...owner, t: t9n(language) })
+        useChat: (select: (state: any) => any) => select({ locations: { getTurn: () => [] }, nodes: new Map(), timeline: { turnOrder: [1] } }),
+        usePerformanceUsage: (select: (state: string) => any) => select(usage ? 'detailed' : 'compact'),
+        renderSlot: (name: string, owner: Record<string, unknown>) => name === TAIL
+          ? bundle.createSlotElement(tailEntry, { ownerProps: { ...owner, t: t9n(language) } })
           : h('button', null, 'another plugin'),
       }))
-      return { ...view, clock: view.container.querySelector(`[${RELATIVE}]`) }
+      return { ...view, clock: view.container.querySelector<HTMLElement>(`[${RELATIVE}]`) }
     },
-    settings(view = 'page') {
-      return mount(h(entries.get(SETTINGS).component, { ...bound.get(SETTINGS), view, t: zh })).container
+    settings(view: 'summary' | 'page' = 'page') {
+      return roots.mountSlot(ctx.slots.require(SETTINGS), {
+        ownerProps: { view, t: zh },
+      }).container
     },
   }
 }
@@ -169,28 +145,30 @@ const marked = () => document.querySelectorAll(`[${RELATIVE}]`).length
 test('DSH still draws the reply clock where the plugin looks for it', t => {
   const warn = t.mock.method(console, 'warn', () => {})
   const app = activate(t)
-  const times = [
+  const times: Array<[number, RegExp]> = [
     [now - 5 * MINUTE, /^14:25$/],
     [new Date(2026, 11, 21, 9, 5).getTime(), /^(?:12\D+21|21\D+12)\D* 09:05$/],
     [new Date(2025, 0, 2, 23, 59).getTime(), /^(?:2025\D+1\D+2|2\D+1\D+2025|1\D+2\D+2025)\D* 23:59$/],
   ]
-  for (const language of Object.keys(app.labels())) {
+  const labels = app.labels()!
+  for (const language of Object.keys(labels)) {
     for (const [time, native] of times) {
       for (const usage of [true, false]) {
         const { clock, container } = app.tail({ time, language, usage })
         assert.ok(clock, `DSH changed the reply row (${language}). `
           + `Update nativeClock in src/client/clock.tsx to match:\n${container.innerHTML}`)
-        assert.match(clock.textContent, native)
+        assert.match(clock.textContent ?? '', native)
       }
     }
   }
-  assert.equal(marked(), Object.keys(app.labels()).length * times.length * 2)
+  assert.equal(marked(), Object.keys(labels).length * times.length * 2)
   assert.equal(warn.mock.callCount(), 0)
 })
 
 test('the reply clock carries the relative time and keeps the native text for hovering', t => {
   const app = activate(t)
   const { clock } = app.tail()
+  assert.ok(clock)
   assert.equal(clock.getAttribute(RELATIVE), '5分钟前')
   assert.equal(clock.textContent, '14:25')
   assert.equal(marked(), 1)
@@ -199,18 +177,20 @@ test('the reply clock carries the relative time and keeps the native text for ho
 test('the relative time follows the clock and the interface language', t => {
   const app = activate(t)
   const { clock } = app.tail({ time: now - 30_000 })
+  assert.ok(clock)
   assert.equal(clock.getAttribute(RELATIVE), '刚刚')
-  React.act(() => mock.timers.tick(30_000))
+  bundle.react.act!(() => mock.timers.tick(30_000))
   assert.equal(clock.getAttribute(RELATIVE), '1分钟前')
-  React.act(() => mock.timers.tick(2 * MINUTE))
+  bundle.react.act!(() => mock.timers.tick(2 * MINUTE))
   assert.equal(clock.getAttribute(RELATIVE), '3分钟前')
-  assert.equal(app.tail({ language: 'en' }).clock.getAttribute(RELATIVE), '7 minutes ago')
+  assert.equal(app.tail({ language: 'en' }).clock?.getAttribute(RELATIVE), '7 minutes ago')
 })
 
 test('switching the setting restores the native clock and brings the relative time back', t => {
   const app = activate(t)
   const { clock } = app.tail()
-  const publish = relative => React.act(() => app.form.publish({ ...app.form.getSnapshot(), value: { relative } }))
+  assert.ok(clock)
+  const publish = (relative: boolean) => bundle.react.act!(() => app.form.replaceValue({ relative }))
   publish(false)
   assert.equal(clock.hasAttribute(RELATIVE), false)
   assert.equal(clock.textContent, '14:25')
@@ -220,13 +200,14 @@ test('switching the setting restores the native clock and brings the relative ti
 
 test('nothing changes before the setting is known', t => {
   const app = activate(t, { form: { status: 'loading', writable: false, value: undefined } })
-  assert.match(app.tail().container.textContent, /14:25$/)
+  assert.match(app.tail().container.textContent ?? '', /14:25$/)
   assert.equal(marked(), 0)
 })
 
 test('a tap toggles the actual time; a turn without a closing reply is left alone', t => {
   const app = activate(t)
   const { clock } = app.tail()
+  assert.ok(clock)
   clock.click()
   assert.equal(clock.hasAttribute(ACTUAL), true)
   clock.click()
@@ -238,7 +219,7 @@ test('a tap toggles the actual time; a turn without a closing reply is left alon
 test('an unknown tail structure keeps the native text and warns once', t => {
   const warn = t.mock.method(console, 'warn', () => {})
   const app = activate(t)
-  const layout = ({ node, renderSlot }) => h('div', { 'data-turn-tail': 1 },
+  const layout = ({ node, renderSlot }: any) => h('div', { 'data-turn-tail': 1 },
     renderSlot(TAIL, { turn: node.location.turn }), h('footer', null, h('time', null, '14:25')))
   app.tail({ layout })
   const { container } = app.tail({ layout })
@@ -250,10 +231,10 @@ test('an unknown tail structure keeps the native text and warns once', t => {
 test('the plugin page saves the switch; the summary view stays empty', async t => {
   const app = activate(t)
   const page = app.settings()
-  const toggle = () => page.querySelector('[role="switch"]')
+  const toggle = () => page.querySelector<HTMLButtonElement>('[role="switch"]')!
   assert.equal(app.settings('summary').childElementCount, 0)
   assert.equal(toggle().getAttribute('aria-checked'), 'true')
-  await React.act(async () => toggle().click())
+  await bundle.react.act!(async () => toggle().click())
   assert.deepEqual(app.writes, [['relative', false]])
   assert.equal(toggle().getAttribute('aria-checked'), 'false')
 })
@@ -261,29 +242,28 @@ test('the plugin page saves the switch; the summary view stays empty', async t =
 test('a refused save keeps the previous choice; a read-only profile cannot write', async t => {
   const app = activate(t, { reject: true })
   const page = app.settings()
-  await React.act(async () => page.querySelector('[role="switch"]').click())
-  assert.equal(page.querySelector('[role="switch"]').getAttribute('aria-checked'), 'true')
-  assert.match(page.textContent, /未能保存设置/)
-  React.act(() => app.form.publish({ status: 'ready', writable: false, value: { relative: true } }))
-  assert.equal(page.querySelector('[role="switch"]').disabled, true)
-  await React.act(async () => page.querySelector('.knobs-title').click())
+  await bundle.react.act!(async () => page.querySelector<HTMLButtonElement>('[role="switch"]')!.click())
+  assert.equal(page.querySelector<HTMLButtonElement>('[role="switch"]')!.getAttribute('aria-checked'), 'true')
+  assert.match(page.textContent ?? '', /未能保存设置/)
+  bundle.react.act!(() => app.form.publish({ status: 'ready', writable: false, value: { relative: true } }))
+  assert.equal(page.querySelector<HTMLButtonElement>('[role="switch"]')!.disabled, true)
+  await bundle.react.act!(async () => page.querySelector<HTMLElement>('.knobs-title')!.click())
   assert.equal(app.writes.length, 1)
 })
 
 test('every locale carries every label', t => {
-  const labels = activate(t).labels()
-  assert.deepEqual(Object.keys(labels).sort(), ['de', 'en', 'es', 'fr', 'ja', 'pt', 'ru', 'zh'])
-  for (const table of Object.values(labels)) assert.deepEqual(Object.keys(table), Object.keys(labels.en))
+  assertEightLocaleParity(activate(t).labels())
 })
 
 test('disabling the plugin releases the clock, styles, slots and labels', t => {
   const app = activate(t)
   const { clock } = app.tail()
+  assert.ok(clock)
   assert.equal(document.querySelectorAll(`style[data-plugin="${PACKAGE}"]`).length, 1)
   app.dispose()
   assert.equal(clock.hasAttribute(RELATIVE), false)
   assert.equal(document.querySelectorAll(`style[data-plugin="${PACKAGE}"]`).length, 0)
-  assert.equal(app.entries.size, 0)
+  assert.equal(app.slots.size, 0)
   assert.equal(app.labels(), undefined)
-  assert.equal(app.form.listeners.size, 0)
+  assert.equal(app.form.listenerCount, 0)
 })
