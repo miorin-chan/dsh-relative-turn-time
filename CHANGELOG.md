@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1 — 2026-12-28
+
+- Use the shared settings controls to save the relative time preference and show save feedback.
+- Minify the client bundle and generate a source map for debugging.
+
 ## 0.1.0 — 2026-12-26
 
 - Show how long ago each finished reply completed (from “just now” through minutes, hours, and calendar days),
