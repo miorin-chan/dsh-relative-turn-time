@@ -3,6 +3,7 @@
  * pointing at it shows the time DSH prints. `clock.tsx` explains the host structure it depends on.
  */
 import type { Context } from '@deepseek-ai/cordis'
+import { mountPluginStyle } from '@miorin/dsh-client-micro-ui/style'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { Preferences } from '../host'
@@ -18,13 +19,7 @@ export function apply(ctx: Context): void {
   const ticker = createTicker()
 
   ctx.effect(() => ctx.locale.register(NS, LABELS))
-  ctx.effect(() => {
-    const style = document.createElement('style')
-    style.dataset.plugin = PACKAGE
-    style.textContent = CLOCK_STYLES
-    document.head.append(style)
-    return () => style.remove()
-  })
+  ctx.effect(() => mountPluginStyle(PACKAGE, CLOCK_STYLES))
   ctx.slots.inject(TAIL, () => ctx.slots.register({
     name: TAIL, id: PACKAGE, locale: NS, inject: (): ClockInjected => ({ ticker, hooks: { preferences } }),
   }, RelativeClock))
