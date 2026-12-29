@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2 — 2026-12-29
+
+- Mount styles via shared mountPluginStyle.
+
 ## 0.1.1 — 2026-12-28
 
 - Use the shared settings controls to save the relative time preference and show save feedback.
