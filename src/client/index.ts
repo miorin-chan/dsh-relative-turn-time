@@ -12,9 +12,10 @@ import { createTicker } from './elapsed'
 import { LABELS, NS } from './labels'
 import { PACKAGE, SETTINGS, Settings, type SettingsInjected } from './settings'
 
-export const inject = ['slots', 'locale', 'configForms']
+export const inject = ['slots', 'locale', 'configForms'] satisfies (keyof Context)[]
+type PluginContext = Pick<Context, (typeof inject)[number] | 'effect'>
 
-export function apply(ctx: Context): void {
+export function apply(ctx: PluginContext): void {
   const preferences = ctx.configForms.get<Preferences>(NS)
   const ticker = createTicker()
 

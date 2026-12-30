@@ -14,6 +14,6 @@ export const Config = z.object({
 })
 
 /** The plugin page draws its own switch, so the generated settings form stays off. */
-export function apply(ctx: Context): void {
+export function apply(ctx: Pick<Context, 'fiber' | 'inject'>): void {
   disableAutoSettingsForm(ctx)
 }
