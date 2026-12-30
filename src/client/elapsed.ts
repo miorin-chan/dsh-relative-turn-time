@@ -2,16 +2,20 @@
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
+const DAY = 24 * HOUR
 
 /** How long ago an instant was, in the unit a reader would pick. */
 export type Elapsed =
   | { readonly unit: 'now' }
   | { readonly unit: 'minute' | 'hour' | 'day' | 'week' | 'month' | 'year', readonly count: number }
 
-/** Local calendar days between two instants; rounding absorbs daylight-saving shifts. */
+/** Project local dates onto UTC midnights so clock changes do not affect the day count. */
 function calendarDays(from: number, to: number): number {
-  const midnight = (ms: number) => new Date(ms).setHours(0, 0, 0, 0)
-  return Math.round((midnight(to) - midnight(from)) / (24 * HOUR))
+  const midnight = (ms: number) => {
+    const date = new Date(ms)
+    return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())
+  }
+  return (midnight(to) - midnight(from)) / DAY
 }
 
 /**
@@ -22,9 +26,9 @@ export function elapsedSince(time: number, now: number): Elapsed {
   const elapsed = now - time
   if (elapsed < MINUTE) return { unit: 'now' }
   if (elapsed < HOUR) return { unit: 'minute', count: Math.floor(elapsed / MINUTE) }
-  if (elapsed < 24 * HOUR) return { unit: 'hour', count: Math.floor(elapsed / HOUR) }
   // When clocks go back, 24 hours can pass within one date.
-  const days = Math.max(1, calendarDays(time, now))
+  const days = elapsed < DAY ? 0 : calendarDays(time, now)
+  if (days === 0) return { unit: 'hour', count: Math.floor(elapsed / HOUR) }
   if (days < 7) return { unit: 'day', count: days }
   if (days < 30) return { unit: 'week', count: Math.floor(days / 7) }
   if (days < 365) return { unit: 'month', count: Math.floor(days / 30) }
@@ -44,16 +48,20 @@ export function formatElapsed(elapsed: Elapsed, now: string, language: string): 
 }
 
 /**
- * Delay until a label may change. Replies from the last hour turn exactly on their own minute;
- * the one-minute cap covers older ones and recovers after the computer sleeps.
+ * Wake on minute boundaries in the first hour, at 24 hours, then at local midnight.
+ * The one-minute cap covers other changes and recovers after the computer sleeps.
  */
 export function nextChange(times: Iterable<number>, now: number): number {
   let delay = MINUTE
+  let midnight: number | undefined
   for (const time of times) {
     const elapsed = now - time
-    if (elapsed >= 0 && elapsed < HOUR) delay = Math.min(delay, MINUTE - elapsed % MINUTE)
+    if (elapsed < 0) continue
+    if (elapsed < HOUR) delay = Math.min(delay, MINUTE - elapsed % MINUTE)
+    else if (elapsed < DAY) delay = Math.min(delay, DAY - elapsed)
+    else midnight ??= new Date(now).setHours(24, 0, 0, 0)
   }
-  return delay
+  return midnight === undefined ? delay : Math.min(delay, midnight - now)
 }
 
 export interface Ticker {

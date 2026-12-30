@@ -10,7 +10,8 @@ In **Plugins** > **Add plugin**, choose this directory or use `install_bundle` f
 
 - The time at the end of a finished reply counts up from “just now” through minutes,
   hours, days, weeks, months, and years.
-  From 24 hours on it counts calendar days, so “yesterday” always means the previous date.
+  It counts calendar days once 24 hours have passed and the local date has changed.
+  When clocks go back, you may see “24 hours ago” until midnight.
 - Point at the time to see the one DSH prints, such as `14:25` or `12/21 14:25`.
   On a touch screen, tap to switch between the two.
 - To always show the actual time, open **Plugins** > **Relative reply times**
