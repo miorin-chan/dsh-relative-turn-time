@@ -45,7 +45,7 @@ DSH 没有为回复末尾的完成时间提供插槽，公开接口只能给出�
 
 ## 升级 DSH 后复查
 
-1. 运行 `node scripts/sync-types.mjs`，按它打印的命令重钉版本，再运行 `npm run check`。
+1. 运行 `node scripts/sync-types.mjs`，按它打印的命令重钉版本，再运行 `pnpm run check`。
    提示 “DSH changed the reply row” 时，按打印的 DOM 更新 `src/client/clock.tsx` 中的 `nativeClock`。
 2. 在工作区根目录运行 `node tools/dsh-shots.mts dsh-relative-turn-time`。
    脚本在一次性 DSH Web 中发一条消息，核对相对时间和真实鼠标悬停的切换，再拍下截图。
