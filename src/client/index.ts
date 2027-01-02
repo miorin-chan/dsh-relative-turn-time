@@ -3,7 +3,7 @@
  * pointing at it shows the time DSH prints. `clock.tsx` explains the host structure it depends on.
  */
 import type { Context } from '@deepseek-ai/cordis'
-import { mountPluginStyle } from '@miorin/dsh-client-micro-ui/style'
+import { mountPluginStyle } from '@miorin/workbench-ui/style'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { Preferences } from '../host'
